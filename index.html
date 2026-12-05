@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Reproductor</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            background-color: #000000;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: system-ui, -apple-system, sans-serif;
+            color: #ffffff;
+        }
+
+        /* Video a pantalla completa sin controles */
+        video {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            object-fit: cover;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            z-index: 1;
+        }
+
+        video.activo {
+            opacity: 1;
+        }
+
+        /* Capa transparente superior para bloquear toques y clics */
+        #escudo {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 5;
+            display: none;
+            cursor: none;
+        }
+
+        /* Botón de Play centrado */
+        #btn-play {
+            position: relative;
+            z-index: 10;
+            width: 90px;
+            height: 90px;
+            border-radius: 50%;
+            background-color: rgba(255, 255, 255, 0.12);
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: transform 0.2s ease, background-color 0.2s ease;
+        }
+
+        #btn-play:hover, #btn-play:active {
+            transform: scale(1.1);
+            background-color: rgba(255, 255, 255, 0.25);
+        }
+
+        #btn-play::after {
+            content: '';
+            display: block;
+            width: 0;
+            height: 0;
+            margin-left: 8px;
+            border-top: 18px solid transparent;
+            border-bottom: 18px solid transparent;
+            border-left: 30px solid #ffffff;
+        }
+
+        /* Pantalla de aviso para girar el teléfono */
+        #aviso-girar {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 20;
+            background-color: #000000;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 20px;
+            gap: 24px;
+        }
+
+        /* Ícono animado de teléfono girando */
+        .icono-telefono {
+            width: 48px;
+            height: 80px;
+            border: 3px solid #ffffff;
+            border-radius: 8px;
+            position: relative;
+            animation: girarTelefono 1.8s ease-in-out infinite;
+        }
+
+        .icono-telefono::after {
+            content: '';
+            position: absolute;
+            bottom: 6px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #ffffff;
+        }
+
+        @keyframes girarTelefono {
+            0%, 20% { transform: rotate(0deg); }
+            50%, 80% { transform: rotate(-90deg); }
+            100% { transform: rotate(0deg); }
+        }
+
+        #aviso-girar p {
+            font-size: 1.2rem;
+            letter-spacing: 0.5px;
+            color: rgba(255, 255, 255, 0.9);
+        }
+    </style>
+</head>
+<body>
+
+    <button id="btn-play" aria-label="Reproducir"></button>
+
+    <div id="aviso-girar">
+        <div class="icono-telefono"></div>
+        <p>Por favor, gira tu teléfono en horizontal para continuar</p>
+    </div>
+
+    <div id="escudo"></div>
+    <video id="video" src="song.mp4" preload="auto" playsinline></video>
+
+    <script>
+        const video = document.getElementById('video');
+        const btnPlay = document.getElementById('btn-play');
+        const escudo = document.getElementById('escudo');
+        const avisoGirar = document.getElementById('aviso-girar');
+
+        let intentoIniciar = false;
+        let reproduciendo = false;
+
+        // Detecta si es un dispositivo móvil o Android
+        const esMovil = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+
+        // Verifica si la pantalla está en horizontal (landscape)
+        function estaEnHorizontal() {
+            return window.innerWidth > window.innerHeight;
+        }
+
+        function activarPantallaCompleta() {
+            const elem = document.documentElement;
+            if (elem.requestFullscreen) {
+                elem.requestFullscreen().catch(() => {});
+            } else if (elem.webkitRequestFullscreen) {
+                elem.webkitRequestFullscreen();
+            } else if (elem.msRequestFullscreen) {
+                elem.msRequestFullscreen();
+            }
+        }
+
+        function lanzarVideo() {
+            if (reproduciendo) return;
+            reproduciendo = true;
+
+            btnPlay.style.display = 'none';
+            avisoGirar.style.display = 'none';
+            escudo.style.display = 'block';
+            video.classList.add('activo');
+
+            activarPantallaCompleta();
+
+            // Intentar bloquear la orientación en horizontal una vez en fullscreen (funciona en Android Chrome)
+            if (screen.orientation && screen.orientation.lock) {
+                screen.orientation.lock('landscape').catch(() => {});
+            }
+
+            video.play().catch(err => {
+                console.error("Error al reproducir:", err);
+            });
+        }
+
+        function verificarYReproducir() {
+            intentoIniciar = true;
+            activarPantallaCompleta(); // Aprovecha el toque/tecla para pedir fullscreen
+
+            // En móvil/Android: si está en vertical, muestra aviso y espera el giro
+            if (esMovil && !estaEnHorizontal()) {
+                btnPlay.style.display = 'none';
+                avisoGirar.style.display = 'flex';
+                return;
+            }
+
+            lanzarVideo();
+        }
+
+        // Al hacer clic/tocar el botón Play
+        btnPlay.addEventListener('click', verificarYReproducir);
+
+        // Escuchar cuando el usuario gira el teléfono
+        window.addEventListener('resize', () => {
+            if (intentoIniciar && !reproduciendo && estaEnHorizontal()) {
+                lanzarVideo();
+            }
+        });
+
+        window.addEventListener('orientationchange', () => {
+            setTimeout(() => {
+                if (intentoIniciar && !reproduciendo && estaEnHorizontal()) {
+                    lanzarVideo();
+                }
+            }, 200);
+        });
+
+        // Teclas Enter o 9 para iniciar, y bloqueo de teclas de pausa
+        document.addEventListener('keydown', (e) => {
+            if (!intentoIniciar && (e.key === 'Enter' || e.key === '9')) {
+                e.preventDefault();
+                verificarYReproducir();
+                return;
+            }
+
+            if (reproduciendo) {
+                const teclasBloqueadas = [' ', 'k', 'K', 'MediaPlayPause', 'MediaStop', 'ArrowLeft', 'ArrowRight'];
+                if (teclasBloqueadas.includes(e.key)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+            }
+        });
+
+        // Seguro antipausa: reanuda automáticamente si el sistema intenta pausarlo
+        video.addEventListener('pause', () => {
+            if (reproduciendo && !video.ended) {
+                video.play();
+            }
+        });
+
+        // Bloquear menú contextual (clic derecho o pulsación larga)
+        document.addEventListener('contextmenu', (e) => e.preventDefault());
+    </script>
+
+</body>
+</html>
